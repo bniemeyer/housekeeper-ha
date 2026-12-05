@@ -1,3 +1,8 @@
+## 1.5.6
+- **Snooze single checklist items.** Each unfinished item on every seasonal checklist has a 💤 button: snooze it for 1, 3, 7, 14, 30 or any number of days up to 180. A snoozed item is greyed out with "💤 until …"; **↩︎** unsnoozes it, and checking it off clears the snooze.
+- When every unfinished item on a list is snoozed, the whole list counts as snoozed until the first item comes back (off Overview, the due sensors and reminders; on the calendar on that day). Lists and cards show how many items are snoozed.
+- **Unsnooze** on a list now also clears its item snoozes; reopening a season clears them too.
+
 ## 1.5.5
 - **Snooze seasonal checklists.** **💤 Snooze…** on a checklist (or the 💤 on its Overview row) postpones it for 1, 3, 7, 14, 30 or any number of days up to 180.
 - While snoozed, a list is hidden from Overview, the due sensors and reminders, sits in a new *Snoozed* group on the Seasonal tab, and shows on the calendar on the day it comes back. **Unsnooze** ends it early; marking the list done or reopening it clears the snooze.

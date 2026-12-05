@@ -27,7 +27,7 @@ try:
 except ImportError:  # pragma: no cover
     ZoneInfo = None
 
-VERSION = "1.5.5"
+VERSION = "1.5.6"
 DATA_DIR = os.environ.get("FT_DATA", "/data")
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 BLOB_DIR = os.path.join(DATA_DIR, "blobs")
@@ -365,12 +365,19 @@ def collect_items(t=None, window=None):
         c = d["data"]
         ws, due = list_cycle(c, t)
         its = c.get("items") or []
-        done = sum(1 for it in its if start_date(it.get("doneAt")) and start_date(it.get("doneAt")) >= ws)
-        complete = (start_date(c.get("completedAt")) and start_date(c.get("completedAt")) >= ws) or (its and done == len(its))
-        su = start_date(c.get("snoozedUntil"))
-        su = su if su and su >= ws else None  # a snooze from an earlier season doesn't count
+        def this_season(v):  # a date from an earlier season doesn't count
+            x = start_date(v)
+            return x if x and x >= ws else None
+        open_its = [it for it in its if not this_season(it.get("doneAt"))]
+        done = len(its) - len(open_its)
+        complete = this_season(c.get("completedAt")) or (its and not open_its)
+        # the list is snoozed by its own snooze, or while every unfinished item is snoozed (until the first one is back)
+        isn = [this_season(it.get("snoozedUntil")) for it in open_its]
+        item_su = min(isn) if open_its and all(x and x > t for x in isn) else None
+        su = max([x for x in (this_season(c.get("snoozedUntil")), item_su) if x], default=None)
+        n_snz = sum(1 for x in isn if x and x > t)
         add(section="Seasonal", key=f"{d['id']}|season|{ws.strftime('%Y-%m')}", title=c.get("name", "Checklist"), date=due,
-            link=f"s-{d['id']}", kind="season", window_start=ws, complete=bool(complete), progress=f"{done}/{len(its)} done",
+            link=f"s-{d['id']}", kind="season", window_start=ws, complete=bool(complete), progress=f"{done}/{len(its)} done" + (f", {n_snz} snoozed" if n_snz else ""),
             snoozed_until=su)
     for d in STORE.list("projects"):
         pj = d["data"]
