@@ -1,3 +1,7 @@
+## 1.5.8
+- Rename the **Home** tab to **House** (and its Overview tile, back button and due-list label) so it is not mistaken for navigation home.
+- House: the **Appliances** sub-tab is now **Systems** and lists all house equipment (appliances, HVAC, water heater, electrical, …) grouped by area; the separate "Systems & equipment" section at the bottom of the task list is gone. The first sub-tab is now just **Tasks**.
+
 ## 1.5.7
 - Fix the Python deprecation warning for `datetime.utcnow()` (now timezone-aware internally; timestamps are unchanged).
 
