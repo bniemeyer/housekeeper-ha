@@ -27,7 +27,7 @@ try:
 except ImportError:  # pragma: no cover
     ZoneInfo = None
 
-VERSION = "1.5.7"
+VERSION = "1.5.8"
 DATA_DIR = os.environ.get("FT_DATA", "/data")
 
 
