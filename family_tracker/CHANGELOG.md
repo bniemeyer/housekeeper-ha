@@ -1,3 +1,8 @@
+## 1.5.5
+- **Snooze seasonal checklists.** **💤 Snooze…** on a checklist (or the 💤 on its Overview row) postpones it for 1, 3, 7, 14, 30 or any number of days up to 180.
+- While snoozed, a list is hidden from Overview, the due sensors and reminders, sits in a new *Snoozed* group on the Seasonal tab, and shows on the calendar on the day it comes back. **Unsnooze** ends it early; marking the list done or reopening it clears the snooze.
+- A snooze past the usual 60-day overdue window still brings the list back for 60 days after the snooze ends.
+
 ## 1.5.4
 - A supply or tool can be linked to **several tasks** in a project: the item form has a task checklist, and **Link an existing project item** in a task adds that task without removing the others.
 - Unlinking from one task leaves the other links; deleting a task or heading only removes those links.

@@ -27,7 +27,7 @@ try:
 except ImportError:  # pragma: no cover
     ZoneInfo = None
 
-VERSION = "1.5.4"
+VERSION = "1.5.5"
 DATA_DIR = os.environ.get("FT_DATA", "/data")
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 BLOB_DIR = os.path.join(DATA_DIR, "blobs")
@@ -367,8 +367,11 @@ def collect_items(t=None, window=None):
         its = c.get("items") or []
         done = sum(1 for it in its if start_date(it.get("doneAt")) and start_date(it.get("doneAt")) >= ws)
         complete = (start_date(c.get("completedAt")) and start_date(c.get("completedAt")) >= ws) or (its and done == len(its))
+        su = start_date(c.get("snoozedUntil"))
+        su = su if su and su >= ws else None  # a snooze from an earlier season doesn't count
         add(section="Seasonal", key=f"{d['id']}|season|{ws.strftime('%Y-%m')}", title=c.get("name", "Checklist"), date=due,
-            link=f"s-{d['id']}", kind="season", window_start=ws, complete=bool(complete), progress=f"{done}/{len(its)} done")
+            link=f"s-{d['id']}", kind="season", window_start=ws, complete=bool(complete), progress=f"{done}/{len(its)} done",
+            snoozed_until=su)
     for d in STORE.list("projects"):
         pj = d["data"]
         if pj.get("status") == "Done":
@@ -392,7 +395,12 @@ def collect_items(t=None, window=None):
     for it in items:
         k = it["kind"]
         if k == "season":
-            if it["complete"] or not (it["window_start"] <= t <= it["date"] + dt.timedelta(days=60)):
+            su = it.get("snoozed_until")
+            if su and su > t:
+                continue  # snoozed: back on the snooze date
+            # a snooze that ran past the usual 60-day grace still gets 60 days after it ends
+            end = max(it["date"], su or it["date"]) + dt.timedelta(days=60)
+            if it["complete"] or not (it["window_start"] <= t <= end):
                 continue
         elif k == "low":
             pass
@@ -603,6 +611,7 @@ def ics_escape(s):
 
 def build_ics():
     _, items = collect_items(window=3650)
+    d0 = today()
     stamp = dt.datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")
     out = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//HouseKeeper//EN", "CALSCALE:GREGORIAN",
            "X-WR-CALNAME:HouseKeeper"]
@@ -611,7 +620,10 @@ def build_ics():
             continue
         if i["kind"] == "season" and i.get("complete"):
             continue
-        d = i["date"]
+        if i["kind"] == "season" and i.get("snoozed_until") and i["snoozed_until"] > d0:
+            d = i["snoozed_until"]  # snoozed: show it on the day it comes back
+        else:
+            d = i["date"]
         uid = hashlib.sha1(i["key"].encode()).hexdigest()[:20] + "@family-tracker"
         summary = i["title"] + (f" ({i['progress']})" if i["kind"] == "season" else "")
         out += ["BEGIN:VEVENT", f"UID:{uid}", f"DTSTAMP:{stamp}", f"DTSTART;VALUE=DATE:{d.strftime('%Y%m%d')}",
