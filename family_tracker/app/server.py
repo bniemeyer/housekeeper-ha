@@ -27,7 +27,7 @@ try:
 except ImportError:  # pragma: no cover
     ZoneInfo = None
 
-VERSION = "1.5.8"
+VERSION = "1.5.9"
 DATA_DIR = os.environ.get("FT_DATA", "/data")
 
 
@@ -360,13 +360,13 @@ def collect_items(t=None, window=None):
             nxt = h["nextDue"]
         if nxt:
             dd = due_date(nxt)
-            add(section="Home", key=f"{hid}|home|{dd.isoformat()}", title=h.get("name", "Home task"), date=dd, link=f"h-{hid}", kind="home")
+            add(section="House", key=f"{hid}|home|{dd.isoformat()}", title=h.get("name", "Home task"), date=dd, link=f"h-{hid}", kind="home")
     for d in STORE.list("equipment"):
         e = d["data"]
         if is_date(e.get("warrantyEnds")):
             dd = due_date(e["warrantyEnds"])
             if dd >= t:
-                add(section="Home", key=f"{d['id']}|warranty|{e['warrantyEnds']}", title=f"{e.get('name', 'Equipment')} — warranty ends",
+                add(section="House", key=f"{d['id']}|warranty|{e['warrantyEnds']}", title=f"{e.get('name', 'Equipment')} — warranty ends",
                     date=dd, link="home", kind="warranty")
     for d in STORE.list("checklists"):
         c = d["data"]
@@ -428,7 +428,7 @@ def collect_items(t=None, window=None):
             if not (it["date"] and it["date"] <= horizon):
                 continue
         due_items.append(it)
-    order = {"Garage": 0, "Home": 1, "Seasonal": 2, "Projects": 3, "Low stock": 4}
+    order = {"Garage": 0, "House": 1, "Seasonal": 2, "Projects": 3, "Low stock": 4}
     due_items.sort(key=lambda i: (order[i["section"]], i.get("days") if i.get("days") is not None else -9999))
     return due_items, items
 

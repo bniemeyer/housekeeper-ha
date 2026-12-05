@@ -72,7 +72,7 @@ When you open the app for the first time it's empty. Pick one of these:
 ### Option A: Start from scratch
 
 - **Garage → + Add vehicle**: enter the year, make, model, type, VIN, plate, registration month and mileage. Open the vehicle to fill in insurance, oil interval, tires and the rest, and to add a photo. You can paste or drop a photo onto the page.
-- **Home → + Add task** and **+ Add equipment** for the house.
+- **House → Tasks → + Add task** and **House → Systems → + Add system** for the house.
 - **Seasonal → + New checklist** for fall or spring jobs.
 
 ### Option B: Load the sample data
@@ -83,7 +83,7 @@ When you open the app for the first time it's empty. Pick one of these:
 |---|---|
 | Garage | A 2018 Honda Civic with registration, insurance, tires, an oil interval and 3 service records |
 | Parts | An oil filter, and engine oil set below its minimum so it shows as **low stock** |
-| Home | A furnace (equipment), a furnace-filter task and a smoke/CO detector test (overdue) |
+| House | A furnace (equipment), a furnace-filter task and a smoke/CO detector test (overdue) |
 | Seasonal | "Get the Civic ready for winter" (fall) and "Spring yard & house" |
 
 The dates are set so that the Overview, sensors and reminders all show items right away.
@@ -108,7 +108,7 @@ Go to **⚙ Settings → Import backup…** and choose a `family-tracker-backup-
 | **Overview** | Everything overdue, due soon or low on stock, across every section. Click an item to go to it. |
 | **Garage** | Cards for active vehicles with **Reg** and **Oil** badges. Sold or retired vehicles are in a collapsed *Sold / gone* group. Open a vehicle to see its details, photo, parts that fit it, its checklists and its service log. |
 | **Parts** | Your inventory, grouped by vehicle. **+ / −** buttons adjust the quantity. A part at or below its **Min qty** is marked low. A part can fit several vehicles. |
-| **Home** | Recurring tasks with interval, last done and next due, plus your equipment list. Marking a task done logs it and moves the next due date forward. |
+| **House** | **Tasks**: recurring tasks with interval, last done and next due; marking one done logs it and moves the next due date forward. **Systems**: appliances, HVAC, water heater and other house equipment, grouped by area. **Parts & supplies**: filters and consumables. |
 | **Seasonal** | Fall and spring checklists. Each one opens in its start month and is due in its due month. Check items off as you go. When every item is checked, or you use **Mark whole list done**, it's done for the year. The checks clear on their own when that season comes around again. Not ready yet? **💤 Snooze…** (on the list, or the 💤 on its Overview row) hides it for 1, 3, 7, 14, 30 or any number of days up to 180. Snoozed lists sit in a *Snoozed* group, drop out of Overview, the due sensors and reminders, and show on the calendar on the day they come back. **Unsnooze** brings one back early. Single items can be snoozed too: the 💤 next to an item greys it out until its date, and once every unfinished item is snoozed the whole list counts as snoozed until the first one is back. |
 | **⚙ Settings** | Home Assistant connection status, your reminder settings, the calendar URL, and backup download and import. |
 
