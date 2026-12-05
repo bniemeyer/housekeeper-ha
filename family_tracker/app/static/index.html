@@ -170,6 +170,7 @@ a.chip{text-decoration:none;color:var(--ink)}
 .cl li input[type=checkbox]{width:19px;height:19px;margin-top:1px;accent-color:var(--accent);flex:none;cursor:pointer}
 .cl li .tx{flex:1}
 .cl li.done .tx{color:var(--ink3);text-decoration:line-through}
+.cl li.snz .tx{color:var(--ink3)}
 .cl li .when{font-size:12px;color:var(--ink3);white-space:nowrap}
 .bar{height:6px;border-radius:3px;background:var(--na-bg);overflow:hidden}
 .bar i{display:block;height:100%;background:var(--accent)}
@@ -535,6 +536,9 @@ function listCycle(c){
   return {ws,due,nextWs};
 }
 const itemDone=(it,cy)=>!!(it.doneAt&&isDate(it.doneAt)&&toDate(it.doneAt)>=cy.ws);
+/* an item's snooze date if it is still ahead (snoozes from an earlier season or already over don't count) */
+function itemSnooze(it,cy){ if(!isFull(it.snoozedUntil)) return null; const d=toDate(it.snoozedUntil); return d>=cy.ws&&d>new Date().setHours(0,0,0,0)?d:null }
+const isoOf=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 function listStatus(c){
   const cy=listCycle(c), items=c.items||[];
   const nDone=items.filter(it=>itemDone(it,cy)).length;
@@ -543,8 +547,11 @@ function listStatus(c){
   const dueIso=`${cy.due.getFullYear()}-${pad(cy.due.getMonth()+1)}-${pad(cy.due.getDate())}`;
   const nextLbl=`${MON[cy.nextWs.getMonth()]} ${cy.nextWs.getFullYear()}`;
   if(complete) return {key:"ok",short:"Done for "+seasonLabel(c,cy),days,cy,nDone,total:items.length,rel:"next "+nextLbl,applies:true,complete:true};
-  const su=listSnooze(c,cy);
-  if(su&&su>new Date().setHours(0,0,0,0)) return {key:"na",short:"Snoozed until "+fmt(c.snoozedUntil),days,cy,nDone,total:items.length,rel:"back "+rel(daysUntil(su)),applies:true,snoozed:true};
+  // snoozed by the list's own snooze, or while every unfinished item is snoozed (until the first item is back)
+  const open=items.filter(it=>!itemDone(it,cy)), isn=open.map(it=>itemSnooze(it,cy));
+  const itemSu=open.length&&isn.every(Boolean)?new Date(Math.min(...isn)):null, ls=listSnooze(c,cy);
+  const su=ls&&itemSu?(ls>itemSu?ls:itemSu):(ls||itemSu);
+  if(su&&su>new Date().setHours(0,0,0,0)) return {key:"na",short:"Snoozed until "+fmt(isoOf(su)),days,cy,nDone,total:items.length,rel:"back "+rel(daysUntil(su)),applies:true,snoozed:true,until:isoOf(su)};
   if(su&&days<-SEASON_GRACE&&daysUntil(su)>=-SEASON_GRACE) return {key:"bad",short:"Was due "+fmt(dueIso),days,cy,nDone,total:items.length,rel:rel(days),applies:true,open:true};
   if(days>=0) return {key:"soon",short:"Due by "+fmt(dueIso),days,cy,nDone,total:items.length,rel:rel(days),applies:true,open:true};
   if(days>=-SEASON_GRACE) return {key:"bad",short:"Was due "+fmt(dueIso),days,cy,nDone,total:items.length,rel:rel(days),applies:true,open:true};
@@ -554,18 +561,20 @@ function listStatus(c){
 function listSnooze(c,cy){ if(!isFull(c.snoozedUntil)) return null; const d=toDate(c.snoozedUntil); return d>=cy.ws?d:null }
 function addDaysISO(n){ const d=new Date(); d.setDate(d.getDate()+n); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}` }
 const snzNote=n=>`Back on ${fmt(addDaysISO(n))}. Until then it's hidden from Overview, the due sensors and reminders.`;
-function snoozeDialog(c){
+const snzItemNote=n=>`Back on ${fmt(addDaysISO(n))}. Once every unfinished item on the list is snoozed, the list drops off Overview, the due sensors and reminders until the first one is back.`;
+function snoozeDialog(c,it){
   if(!c) return;
   const picks=[1,3,7,14,30];
-  modal(`<h2>Snooze “${esc(c.name)}”</h2><form class="form" style="background:none;padding:0">
+  modal(`<h2>Snooze “${esc(it?it.text:c.name)}”</h2><form class="form" style="background:none;padding:0">
     <div class="full editbar" style="flex-wrap:wrap">${picks.map(n=>`<button class="btn small" type="button" data-act="snzpick" data-d="${n}">${n} day${n>1?"s":""}</button>`).join("")}</div>
     <label class="full">Or snooze for how many days?<input name="days" type="number" inputmode="numeric" min="1" max="180" value="7" required></label>
-    <div class="full note" id="snzwhen">${esc(snzNote(7))}</div>
+    <div class="full note" id="snzwhen"${it?` data-item="1"`:""}>${esc((it?snzItemNote:snzNote)(7))}</div>
     <div class="full editbar"><button class="btn primary" type="submit">Snooze</button><button class="btn" type="button" data-close>Cancel</button></div></form>`,
   async f=>{
     const n=Math.round(+f.get("days")); if(!(n>=1&&n<=180)){ toast("Pick 1 to 180 days"); return false }
     const until=addDaysISO(n);
-    try{ await writeList(c,{snoozedUntil:until}); toast("Snoozed until "+fmt(until)) }catch(e){ toast("Couldn't save: "+(e.message||e.code)); return false }
+    const ch=it?{items:(c.items||[]).map(x=>x.id===it.id?{...x,snoozedUntil:until}:x)}:{snoozedUntil:until};
+    try{ await writeList(c,ch); toast("Snoozed until "+fmt(until)) }catch(e){ toast("Couldn't save: "+(e.message||e.code)); return false }
   });
 }
 function seasonLabel(c,cy){ return `${c.season||""} ${cy.ws.getFullYear()}`.trim() }
@@ -1106,14 +1115,15 @@ function listCardHTML(c){
     <div class="cat">${esc(c.season||"")} · ${MON[(+c.startMonth||1)-1]}–${MON[(+c.dueMonth||1)-1]}${v?" · "+esc([v.year,v.model].join(" ")):""}</div>
     <h3>${esc(c.name)}</h3>
     <div class="bar"><i style="width:${pct}%"></i></div>
-    <div class="sub">${s.nDone} of ${s.total} done</div>
+    <div class="sub">${s.nDone} of ${s.total} done${nSnz(c,s.cy)?` · ${nSnz(c,s.cy)} snoozed`:""}</div>
     <div class="badges"><span class="badge ${s.key}">${esc(s.short)}${(s.open||s.snoozed)&&s.rel?" · "+esc(s.rel):""}</span></div></div></div>`;
 }
+const nSnz=(c,cy)=>(c.items||[]).filter(it=>!itemDone(it,cy)&&itemSnooze(it,cy)).length;
 function renderSeasonal(){
   const withS=checklists.map(c=>({c,s:listStatus(c)}));
   const open=withS.filter(x=>x.s.open).sort((a,b)=>(a.s.key==="bad"?0:1)-(b.s.key==="bad"?0:1)||a.s.days-b.s.days);
   const done=withS.filter(x=>x.s.complete);
-  const snoozed=withS.filter(x=>x.s.snoozed).sort((a,b)=>String(a.c.snoozedUntil).localeCompare(String(b.c.snoozedUntil)));
+  const snoozed=withS.filter(x=>x.s.snoozed).sort((a,b)=>String(a.s.until).localeCompare(String(b.s.until)));
   const later=withS.filter(x=>x.s.idle).sort((a,b)=>a.s.cy.nextWs-b.s.cy.nextWs);
   const grid=l=>`<div class="grid">${l.map(x=>listCardHTML(x.c)).join("")}</div>`;
   $("#app").innerHTML=`${topHTML("seasonal")}
@@ -1129,9 +1139,9 @@ function renderList(c){
   const s=listStatus(c); const v=vehicles.find(x=>x.id===c.vehicleId); const cy=s.cy;
   $("#app").innerHTML=`<div class="top"><button class="btn back" data-act="seasontab">← Seasonal</button>${syncHTML()}</div>
   <div class="hinfo" style="margin-bottom:16px"><div class="cat">${esc(c.season||"")} · ${MONTHS[(+c.startMonth||1)-1]} – ${MONTHS[(+c.dueMonth||1)-1]}${v?` · <a href="#v-${esc(v.id)}">${esc(vname(v))}</a>`:""}</div><h1>${esc(c.name)}</h1>
-    <div class="editbar"><span class="badge ${s.key}">${esc(s.short)}${s.rel?" · "+esc(s.rel):""}</span><span class="note">${s.nDone} of ${s.total} done for ${esc(seasonLabel(c,cy))}</span></div></div>
+    <div class="editbar"><span class="badge ${s.key}">${esc(s.short)}${s.rel?" · "+esc(s.rel):""}</span><span class="note">${s.nDone} of ${s.total} done for ${esc(seasonLabel(c,cy))}${nSnz(c,cy)?` · ${nSnz(c,cy)} snoozed`:""}</span></div></div>
   <div class="panel" style="margin-bottom:16px">
-    <ul class="cl">${(c.items||[]).map(it=>{const d=itemDone(it,cy);return `<li class="${d?"done":""}"><input type="checkbox" data-act="toggleitem" data-id="${esc(it.id)}" ${d?"checked":""} ${canWrite?"":"disabled"}><span class="tx">${esc(it.text)}</span>${d?`<span class="when">${esc(fmt(it.doneAt))}</span>`:""}${canWrite?`<button class="btn small ghost" data-act="delitem" data-id="${esc(it.id)}" title="Remove from list">✕</button>`:""}</li>`}).join("")||`<li class="note">No items yet.</li>`}</ul>
+    <ul class="cl">${(c.items||[]).map(it=>{const d=itemDone(it,cy), z=!d&&itemSnooze(it,cy);return `<li class="${d?"done":z?"snz":""}"><input type="checkbox" data-act="toggleitem" data-id="${esc(it.id)}" ${d?"checked":""} ${canWrite?"":"disabled"}><span class="tx">${esc(it.text)}</span>${d?`<span class="when">${esc(fmt(it.doneAt))}</span>`:""}${z?`<span class="when">💤 until ${esc(fmt(it.snoozedUntil))}</span>`:""}${canWrite&&!d?(z?`<button class="btn small ghost" data-act="unsnoozeitem" data-id="${esc(it.id)}" title="Unsnooze">↩︎</button>`:`<button class="btn small ghost" data-act="snoozeitem" data-id="${esc(it.id)}" title="Snooze this item">💤</button>`):""}${canWrite?`<button class="btn small ghost" data-act="delitem" data-id="${esc(it.id)}" title="Remove from list">✕</button>`:""}</li>`}).join("")||`<li class="note">No items yet.</li>`}</ul>
     ${canWrite?`<form id="additem" class="toolbar" style="margin:12px 0 0"><input name="text" placeholder="Add an item…" style="flex:1" required><button class="btn small" type="submit">Add</button></form>`:""}
   </div>
   ${c.notes?`<div class="panel" style="margin-bottom:16px"><h2>Notes</h2><div style="white-space:pre-wrap">${esc(c.notes)}</div></div>`:""}
@@ -1141,7 +1151,7 @@ async function writeList(c,changes){ const upd={...c,...changes}; delete upd.id;
 async function toggleItem(iid,checked){
   const c=checklists.find(x=>x.id===route.id); if(!c) return;
   const cy=listCycle(c); const today=todayISO();
-  const items=(c.items||[]).map(it=>it.id===iid?{...it,doneAt:checked?today:""}:it);
+  const items=(c.items||[]).map(it=>it.id===iid?{...it,doneAt:checked?today:"",...(checked?{snoozedUntil:""}:{})}:it);
   const allDone=items.length&&items.every(it=>itemDone(it,cy));
   const ch={items}; if(allDone) ch.completedAt=today; else if(c.completedAt&&isDate(c.completedAt)&&toDate(c.completedAt)>=cy.ws) ch.completedAt="";
   try{ await writeList(c,ch); if(allDone) toast("All done for the season 👍") }catch(e){ toast("Couldn't save: "+(e.message||e.code)) }
@@ -1304,10 +1314,12 @@ document.addEventListener("click",e=>{
     else if(act==="editlist"){ listDialog(checklists.find(x=>x.id===route.id)) }
     else if(act==="dellist"){ const c=checklists.find(x=>x.id===route.id); confirmDelete(c?.name||"this checklist",async()=>{ await db.doc(`checklists/${c.id}`).delete(); location.hash="seasonal" }) }
     else if(act==="completelist"){ const c=checklists.find(x=>x.id===route.id); const t=todayISO(), cy=listCycle(c); writeList(c,{completedAt:t,snoozedUntil:"",items:(c.items||[]).map(it=>itemDone(it,cy)?it:{...it,doneAt:t})}).then(()=>toast("Marked done for the season")).catch(err=>toast("Failed: "+(err.message||err.code))) }
-    else if(act==="reopenlist"){ const c=checklists.find(x=>x.id===route.id); writeList(c,{completedAt:"",snoozedUntil:"",items:(c.items||[]).map(it=>({...it,doneAt:""}))}).catch(err=>toast("Failed: "+(err.message||err.code))) }
+    else if(act==="reopenlist"){ const c=checklists.find(x=>x.id===route.id); writeList(c,{completedAt:"",snoozedUntil:"",items:(c.items||[]).map(it=>({...it,doneAt:"",snoozedUntil:""}))}).catch(err=>toast("Failed: "+(err.message||err.code))) }
     else if(act==="snoozelist"){ e.stopPropagation(); snoozeDialog(checklists.find(x=>x.id===a.dataset.id)) }
     else if(act==="snzpick"){ const f=a.closest("form"); f.elements.days.value=a.dataset.d; f.requestSubmit() }
-    else if(act==="unsnoozelist"){ const c=checklists.find(x=>x.id===route.id); writeList(c,{snoozedUntil:""}).then(()=>toast("Snooze cleared")).catch(err=>toast("Failed: "+(err.message||err.code))) }
+    else if(act==="snoozeitem"){ const c=checklists.find(x=>x.id===route.id); snoozeDialog(c,(c?.items||[]).find(x=>x.id===a.dataset.id)) }
+    else if(act==="unsnoozeitem"){ const c=checklists.find(x=>x.id===route.id); writeList(c,{items:(c.items||[]).map(x=>x.id===a.dataset.id?{...x,snoozedUntil:""}:x)}).then(()=>toast("Snooze cleared")).catch(err=>toast("Failed: "+(err.message||err.code))) }
+    else if(act==="unsnoozelist"){ const c=checklists.find(x=>x.id===route.id); writeList(c,{snoozedUntil:"",items:(c.items||[]).map(x=>({...x,snoozedUntil:""}))}).then(()=>toast("Snooze cleared")).catch(err=>toast("Failed: "+(err.message||err.code))) }
     else if(act==="delitem"){ const c=checklists.find(x=>x.id===route.id); writeList(c,{items:(c.items||[]).filter(it=>it.id!==a.dataset.id)}).catch(err=>toast("Failed: "+(err.message||err.code))) }
     else if(act==="edit"){ editing=true; render() }
     else if(act==="cancel"){ editing=false; render() }
@@ -1327,7 +1339,7 @@ document.addEventListener("click",e=>{
   const eq=e.target.closest("[data-equip]"); if(eq&&canWrite){ equipDialog(equipment.find(x=>x.id===eq.dataset.equip)); return }
   const h=e.target.closest("[data-hash]"); if(h&&!e.target.closest("a")){ location.hash=h.dataset.hash }
 });
-document.addEventListener("input",e=>{ if(e.target.name==="days"&&e.target.closest(".modal")){ const n=Math.round(+e.target.value), w=document.getElementById("snzwhen"); if(w&&n>=1&&n<=180) w.textContent=snzNote(n) } if(e.target.id==="pq"){ curPF().q=e.target.value; refreshPartsTable() } });
+document.addEventListener("input",e=>{ if(e.target.name==="days"&&e.target.closest(".modal")){ const n=Math.round(+e.target.value), w=document.getElementById("snzwhen"); if(w&&n>=1&&n<=180) w.textContent=(w.dataset.item?snzItemNote:snzNote)(n) } if(e.target.id==="pq"){ curPF().q=e.target.value; refreshPartsTable() } });
 document.addEventListener("change",e=>{
   if(e.target.matches('input[data-act="photo"]')&&e.target.files[0]) uploadPhoto(e.target.files[0]);
   if(e.target.matches('input[data-act="importfile"]')&&e.target.files[0]){ importBackup(e.target.files[0]); e.target.value="" }
