@@ -543,9 +543,30 @@ function listStatus(c){
   const dueIso=`${cy.due.getFullYear()}-${pad(cy.due.getMonth()+1)}-${pad(cy.due.getDate())}`;
   const nextLbl=`${MON[cy.nextWs.getMonth()]} ${cy.nextWs.getFullYear()}`;
   if(complete) return {key:"ok",short:"Done for "+seasonLabel(c,cy),days,cy,nDone,total:items.length,rel:"next "+nextLbl,applies:true,complete:true};
+  const su=listSnooze(c,cy);
+  if(su&&su>new Date().setHours(0,0,0,0)) return {key:"na",short:"Snoozed until "+fmt(c.snoozedUntil),days,cy,nDone,total:items.length,rel:"back "+rel(daysUntil(su)),applies:true,snoozed:true};
+  if(su&&days<-SEASON_GRACE&&daysUntil(su)>=-SEASON_GRACE) return {key:"bad",short:"Was due "+fmt(dueIso),days,cy,nDone,total:items.length,rel:rel(days),applies:true,open:true};
   if(days>=0) return {key:"soon",short:"Due by "+fmt(dueIso),days,cy,nDone,total:items.length,rel:rel(days),applies:true,open:true};
   if(days>=-SEASON_GRACE) return {key:"bad",short:"Was due "+fmt(dueIso),days,cy,nDone,total:items.length,rel:rel(days),applies:true,open:true};
   return {key:"na",short:"Opens "+nextLbl,days,cy,nDone,total:items.length,rel:"",applies:true,idle:true};
+}
+/* snooze date for this season (a snooze left over from an earlier season is ignored) */
+function listSnooze(c,cy){ if(!isFull(c.snoozedUntil)) return null; const d=toDate(c.snoozedUntil); return d>=cy.ws?d:null }
+function addDaysISO(n){ const d=new Date(); d.setDate(d.getDate()+n); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}` }
+const snzNote=n=>`Back on ${fmt(addDaysISO(n))}. Until then it's hidden from Overview, the due sensors and reminders.`;
+function snoozeDialog(c){
+  if(!c) return;
+  const picks=[1,3,7,14,30];
+  modal(`<h2>Snooze “${esc(c.name)}”</h2><form class="form" style="background:none;padding:0">
+    <div class="full editbar" style="flex-wrap:wrap">${picks.map(n=>`<button class="btn small" type="button" data-act="snzpick" data-d="${n}">${n} day${n>1?"s":""}</button>`).join("")}</div>
+    <label class="full">Or snooze for how many days?<input name="days" type="number" inputmode="numeric" min="1" max="180" value="7" required></label>
+    <div class="full note" id="snzwhen">${esc(snzNote(7))}</div>
+    <div class="full editbar"><button class="btn primary" type="submit">Snooze</button><button class="btn" type="button" data-close>Cancel</button></div></form>`,
+  async f=>{
+    const n=Math.round(+f.get("days")); if(!(n>=1&&n<=180)){ toast("Pick 1 to 180 days"); return false }
+    const until=addDaysISO(n);
+    try{ await writeList(c,{snoozedUntil:until}); toast("Snoozed until "+fmt(until)) }catch(e){ toast("Couldn't save: "+(e.message||e.code)); return false }
+  });
 }
 function seasonLabel(c,cy){ return `${c.season||""} ${cy.ws.getFullYear()}`.trim() }
 const partLow=p=>typeof p.qty==="number"&&typeof p.minQty==="number"&&p.qty<=p.minQty;
@@ -559,7 +580,7 @@ function allDue(){
   const out=[];
   for(const v of vehicles.filter(v=>v.status!=="gone")) for(const [kind,s] of [["Registration",regStatus(v)],["Oil change",oilStatus(v)]]) if(s.applies&&(s.key==="bad"||s.key==="soon")) out.push({sec:"Garage",go:"v-"+v.id,title:vname(v),what:`${kind}: ${s.short}`,s});
   for(const t of homeTasks.filter(t=>t.status!=="archived")){ const s=taskStatus(t); if(s.key==="bad"||s.key==="soon") out.push({sec:"Home",go:"h-"+t.id,title:t.name,what:`Due ${s.short}`,s}) }
-  for(const c of checklists){ const s=listStatus(c); if(s.key==="bad"||s.key==="soon") out.push({sec:"Seasonal",go:"s-"+c.id,title:c.name,what:`${s.short} · ${s.nDone}/${s.total} done`,s}) }
+  for(const c of checklists){ const s=listStatus(c); if(s.key==="bad"||s.key==="soon") out.push({sec:"Seasonal",go:"s-"+c.id,listId:c.id,title:c.name,what:`${s.short} · ${s.nDone}/${s.total} done`,s}) }
   for(const e of equipment){ const s=warrantyStatus(e); if(s&&s.key==="soon") out.push({sec:"Home",go:isApplEquip(e)?"appliances":"home",title:e.name,what:s.short,s}) }
   for(const p of projects.filter(p=>p.status!=="Done")) for(const {t} of allTasks(p)){ if(t.done) continue; const s=dueSt(t.due); if(s&&(s.key==="bad"||s.key==="soon")) out.push({sec:"Projects",go:"p-"+p.id,title:`${p.name} — ${t.text}`,what:`Due ${s.short}${t.assignee?` · ${t.assignee}`:""}`,s}) }
   out.sort((a,b)=>(a.s.key==="bad"?0:1)-(b.s.key==="bad"?0:1)||((a.s.days??-1e9)-(b.s.days??-1e9)));
@@ -573,7 +594,7 @@ function topHTML(on){
     <nav class="nav">${tab("","Overview","overview")}${tab("garage","Garage","garage",cnt("Garage"))}${tab("home","Home","home",cnt("Home"))}${tab("seasonal","Seasonal","seasonal",cnt("Seasonal"))}${tab("projects","Projects","projects",cnt("Projects"))}</nav></div>${syncHTML()}</div>
   ${staleNote?`<div class="banner">Can't reach the tracker database right now. What you see may be out of date.</div>`:""}`;
 }
-function dueRowHTML(i){ return `<div class="row" data-hash="${esc(i.go)}"><span class="badge ${i.s.key}">${i.s.key==="bad"?"Overdue":"Soon"}</span><div class="what"><span class="cat">${esc(i.sec)}</span> <b>${esc(i.title)}</b> — ${esc(i.what)}</div><span class="note">${esc(i.s.rel||"")}</span></div>` }
+function dueRowHTML(i){ return `<div class="row" data-hash="${esc(i.go)}"><span class="badge ${i.s.key}">${i.s.key==="bad"?"Overdue":"Soon"}</span><div class="what"><span class="cat">${esc(i.sec)}</span> <b>${esc(i.title)}</b> — ${esc(i.what)}</div><span class="note">${esc(i.s.rel||"")}</span>${i.listId&&canWrite?`<button class="btn small ghost" data-act="snoozelist" data-id="${esc(i.listId)}" title="Snooze this checklist">💤</button>`:""}</div>` }
 function renderOverview(){
   const due=allDue(); const nBad=due.filter(i=>i.s.key==="bad").length, nSoon=due.length-nBad;
   const lowParts=parts.filter(partLow);
@@ -1086,18 +1107,20 @@ function listCardHTML(c){
     <h3>${esc(c.name)}</h3>
     <div class="bar"><i style="width:${pct}%"></i></div>
     <div class="sub">${s.nDone} of ${s.total} done</div>
-    <div class="badges"><span class="badge ${s.key}">${esc(s.short)}${s.open&&s.rel?" · "+esc(s.rel):""}</span></div></div></div>`;
+    <div class="badges"><span class="badge ${s.key}">${esc(s.short)}${(s.open||s.snoozed)&&s.rel?" · "+esc(s.rel):""}</span></div></div></div>`;
 }
 function renderSeasonal(){
   const withS=checklists.map(c=>({c,s:listStatus(c)}));
   const open=withS.filter(x=>x.s.open).sort((a,b)=>(a.s.key==="bad"?0:1)-(b.s.key==="bad"?0:1)||a.s.days-b.s.days);
   const done=withS.filter(x=>x.s.complete);
+  const snoozed=withS.filter(x=>x.s.snoozed).sort((a,b)=>String(a.c.snoozedUntil).localeCompare(String(b.c.snoozedUntil)));
   const later=withS.filter(x=>x.s.idle).sort((a,b)=>a.s.cy.nextWs-b.s.cy.nextWs);
   const grid=l=>`<div class="grid">${l.map(x=>listCardHTML(x.c)).join("")}</div>`;
   $("#app").innerHTML=`${topHTML("seasonal")}
   <div class="sechead"><h2>Seasonal checklists</h2>${canWrite?`<button class="btn small" data-act="addlist">+ New checklist</button>`:""}</div>
   ${!checklists.length?`<div class="note">No checklists yet.</div>`:""}
   ${open.length?`<div class="seclabel">In season now</div>${grid(open)}`:""}
+  ${snoozed.length?`<div class="seclabel">Snoozed</div>${grid(snoozed)}`:""}
   ${done.length?`<div class="seclabel">Done this season</div>${grid(done)}`:""}
   ${later.length?`<div class="seclabel">Later in the year</div>${grid(later)}`:""}
   <p class="hint" style="margin-top:16px">Each list opens on its start month and is due by the end of its due month. Checks clear on their own when the list's season comes around again.</p>`;
@@ -1112,7 +1135,7 @@ function renderList(c){
     ${canWrite?`<form id="additem" class="toolbar" style="margin:12px 0 0"><input name="text" placeholder="Add an item…" style="flex:1" required><button class="btn small" type="submit">Add</button></form>`:""}
   </div>
   ${c.notes?`<div class="panel" style="margin-bottom:16px"><h2>Notes</h2><div style="white-space:pre-wrap">${esc(c.notes)}</div></div>`:""}
-  ${canWrite?`<div class="editbar">${s.complete?`<button class="btn" data-act="reopenlist">Reopen this season</button>`:`<button class="btn primary" data-act="completelist">Mark whole list done</button>`}<button class="btn" data-act="editlist">Edit list</button><button class="btn danger" data-act="dellist">Delete list</button></div>`:""}`;
+  ${canWrite?`<div class="editbar">${s.complete?`<button class="btn" data-act="reopenlist">Reopen this season</button>`:`<button class="btn primary" data-act="completelist">Mark whole list done</button>`}${s.open?`<button class="btn" data-act="snoozelist" data-id="${esc(c.id)}">💤 Snooze…</button>`:""}${s.snoozed?`<button class="btn" data-act="unsnoozelist">Unsnooze</button>`:""}<button class="btn" data-act="editlist">Edit list</button><button class="btn danger" data-act="dellist">Delete list</button></div>`:""}`;
 }
 async function writeList(c,changes){ const upd={...c,...changes}; delete upd.id; Object.assign(c,changes); render(); await db.doc(`checklists/${c.id}`).set(upd) }
 async function toggleItem(iid,checked){
@@ -1280,8 +1303,11 @@ document.addEventListener("click",e=>{
     else if(act==="addlist"){ listDialog() }
     else if(act==="editlist"){ listDialog(checklists.find(x=>x.id===route.id)) }
     else if(act==="dellist"){ const c=checklists.find(x=>x.id===route.id); confirmDelete(c?.name||"this checklist",async()=>{ await db.doc(`checklists/${c.id}`).delete(); location.hash="seasonal" }) }
-    else if(act==="completelist"){ const c=checklists.find(x=>x.id===route.id); const t=todayISO(), cy=listCycle(c); writeList(c,{completedAt:t,items:(c.items||[]).map(it=>itemDone(it,cy)?it:{...it,doneAt:t})}).then(()=>toast("Marked done for the season")).catch(err=>toast("Failed: "+(err.message||err.code))) }
-    else if(act==="reopenlist"){ const c=checklists.find(x=>x.id===route.id); writeList(c,{completedAt:"",items:(c.items||[]).map(it=>({...it,doneAt:""}))}).catch(err=>toast("Failed: "+(err.message||err.code))) }
+    else if(act==="completelist"){ const c=checklists.find(x=>x.id===route.id); const t=todayISO(), cy=listCycle(c); writeList(c,{completedAt:t,snoozedUntil:"",items:(c.items||[]).map(it=>itemDone(it,cy)?it:{...it,doneAt:t})}).then(()=>toast("Marked done for the season")).catch(err=>toast("Failed: "+(err.message||err.code))) }
+    else if(act==="reopenlist"){ const c=checklists.find(x=>x.id===route.id); writeList(c,{completedAt:"",snoozedUntil:"",items:(c.items||[]).map(it=>({...it,doneAt:""}))}).catch(err=>toast("Failed: "+(err.message||err.code))) }
+    else if(act==="snoozelist"){ e.stopPropagation(); snoozeDialog(checklists.find(x=>x.id===a.dataset.id)) }
+    else if(act==="snzpick"){ const f=a.closest("form"); f.elements.days.value=a.dataset.d; f.requestSubmit() }
+    else if(act==="unsnoozelist"){ const c=checklists.find(x=>x.id===route.id); writeList(c,{snoozedUntil:""}).then(()=>toast("Snooze cleared")).catch(err=>toast("Failed: "+(err.message||err.code))) }
     else if(act==="delitem"){ const c=checklists.find(x=>x.id===route.id); writeList(c,{items:(c.items||[]).filter(it=>it.id!==a.dataset.id)}).catch(err=>toast("Failed: "+(err.message||err.code))) }
     else if(act==="edit"){ editing=true; render() }
     else if(act==="cancel"){ editing=false; render() }
@@ -1301,7 +1327,7 @@ document.addEventListener("click",e=>{
   const eq=e.target.closest("[data-equip]"); if(eq&&canWrite){ equipDialog(equipment.find(x=>x.id===eq.dataset.equip)); return }
   const h=e.target.closest("[data-hash]"); if(h&&!e.target.closest("a")){ location.hash=h.dataset.hash }
 });
-document.addEventListener("input",e=>{ if(e.target.id==="pq"){ curPF().q=e.target.value; refreshPartsTable() } });
+document.addEventListener("input",e=>{ if(e.target.name==="days"&&e.target.closest(".modal")){ const n=Math.round(+e.target.value), w=document.getElementById("snzwhen"); if(w&&n>=1&&n<=180) w.textContent=snzNote(n) } if(e.target.id==="pq"){ curPF().q=e.target.value; refreshPartsTable() } });
 document.addEventListener("change",e=>{
   if(e.target.matches('input[data-act="photo"]')&&e.target.files[0]) uploadPhoto(e.target.files[0]);
   if(e.target.matches('input[data-act="importfile"]')&&e.target.files[0]){ importBackup(e.target.files[0]); e.target.value="" }

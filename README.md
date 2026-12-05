@@ -109,7 +109,7 @@ Go to **⚙ Settings → Import backup…** and choose a `family-tracker-backup-
 | **Garage** | Cards for active vehicles with **Reg** and **Oil** badges. Sold or retired vehicles are in a collapsed *Sold / gone* group. Open a vehicle to see its details, photo, parts that fit it, its checklists and its service log. |
 | **Parts** | Your inventory, grouped by vehicle. **+ / −** buttons adjust the quantity. A part at or below its **Min qty** is marked low. A part can fit several vehicles. |
 | **Home** | Recurring tasks with interval, last done and next due, plus your equipment list. Marking a task done logs it and moves the next due date forward. |
-| **Seasonal** | Fall and spring checklists. Each one opens in its start month and is due in its due month. Check items off as you go. When every item is checked, or you use **Mark whole list done**, it's done for the year. The checks clear on their own when that season comes around again. |
+| **Seasonal** | Fall and spring checklists. Each one opens in its start month and is due in its due month. Check items off as you go. When every item is checked, or you use **Mark whole list done**, it's done for the year. The checks clear on their own when that season comes around again. Not ready yet? **💤 Snooze…** (on the list, or the 💤 on its Overview row) hides it for 1, 3, 7, 14, 30 or any number of days up to 180. Snoozed lists sit in a *Snoozed* group, drop out of Overview, the due sensors and reminders, and show on the calendar on the day they come back. **Unsnooze** brings one back early. |
 | **⚙ Settings** | Home Assistant connection status, your reminder settings, the calendar URL, and backup download and import. |
 
 How some of it works:
@@ -259,7 +259,7 @@ You can write or generate a backup file yourself to bulk-load data. Use `samples
 | `equipment` | `name`, `area`, `brand`, `model`, `serial`, `specs`, `installDate`, `warrantyEnds`, `filterSize`, `location`, `installer`, `notes` |
 | `home` | `name`, `area`, `intervalMonths`, `equipmentId`, `howTo`, `status` (`active`/`archived`), `lastDone`, `nextDue` (overrides the calculated date), `notes` |
 | `home/<id>/log` | `date`, `who`, `note` |
-| `checklists` | `name`, `season` (`Fall`/`Spring`), `startMonth`, `dueMonth`, `vehicleId`, `notes`, `items` (list of `{id, text, doneAt}`) |
+| `checklists` | `name`, `season` (`Fall`/`Spring`), `startMonth`, `dueMonth`, `vehicleId`, `notes`, `items` (list of `{id, text, doneAt}`), `snoozedUntil` (`YYYY-MM-DD`, optional) |
 
 ## Updating
 
