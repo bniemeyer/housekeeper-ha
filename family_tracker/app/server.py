@@ -27,8 +27,15 @@ try:
 except ImportError:  # pragma: no cover
     ZoneInfo = None
 
-VERSION = "1.5.6"
+VERSION = "1.5.7"
 DATA_DIR = os.environ.get("FT_DATA", "/data")
+
+
+def utc_now():
+    """Naive UTC now (same values as the deprecated datetime.utcnow())."""
+    return dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
+
+
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 BLOB_DIR = os.path.join(DATA_DIR, "blobs")
 DB_PATH = os.path.join(DATA_DIR, "tracker.db")
@@ -136,7 +143,7 @@ class Store:
         if not isinstance(data, dict):
             raise ValueError("document data must be an object")
         parent, _, did = path.rpartition("/")
-        stamp = dt.datetime.utcnow().isoformat(timespec="seconds") + "Z"
+        stamp = utc_now().isoformat(timespec="seconds") + "Z"
         with self.cond:
             cur = self.conn.execute("SELECT version FROM docs WHERE path=?", (path,)).fetchone()
             ver = (cur[0] + 1) if cur else 1
@@ -190,7 +197,7 @@ class Store:
     def replace_all(self, docs):
         with self.cond:
             self.conn.execute("DELETE FROM docs")
-            stamp = dt.datetime.utcnow().isoformat(timespec="seconds") + "Z"
+            stamp = utc_now().isoformat(timespec="seconds") + "Z"
             for path, data in docs.items():
                 path = self.check_path(path, "doc")
                 parent, _, did = path.rpartition("/")
@@ -619,7 +626,7 @@ def ics_escape(s):
 def build_ics():
     _, items = collect_items(window=3650)
     d0 = today()
-    stamp = dt.datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")
+    stamp = utc_now().strftime("%Y%m%dT%H%M%SZ")
     out = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//HouseKeeper//EN", "CALSCALE:GREGORIAN",
            "X-WR-CALNAME:HouseKeeper"]
     for i in items:
