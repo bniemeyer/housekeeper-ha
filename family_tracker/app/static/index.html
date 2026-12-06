@@ -670,7 +670,7 @@ function renderHome(){
 const FIELDS={
  identity:[["year","Year","year"],["make","Make"],["model","Model"],["trim","Trim"],["type","Type","type"],["vin","VIN","mono"],["plate","License plate","mono"]],
  ownership:[["regDue","Registration due","date"],["purchaseDate","Purchased","date"],["purchasePrice","Purchase price","money"],["endLoan","Loan ends","date"],["insuranceCarrier","Insurance carrier"],["insurancePolicy","Policy #","mono"],["insuranceExpires","Insurance term ends","date"],["driver","Primary driver","driver"]],
- maint:[["usageUnit","Track usage in","unit"],["mileage","Current {M}","num"],["milesPerYear","{U} / year (est)","num"],["oilTracked","Track oil changes","bool"],["lastOil","Last oil change","date"],["lastOilMiles","{U} at last oil","num"],["oilIntervalMonths","Oil interval (months)","num"],["oilIntervalMiles","Oil interval ({u})","num"],["nextOil","Next oil change","nextoil"],["battery","12V battery replaced","date"],["tireSize","Tire size","mono"],["tiresReplacedDate","Tires replaced","date"],["tiresReplacedMiles","Tires replaced at ({u})","num"],["tiresRotatedMiles","Tires rotated at ({u})","num"],["notes","Notes","text"]]
+ maint:[["usageUnit","Track usage in","unit"],["mileage","Current {M}","num"],["mileageEntity","Sync {M} from HA","entity"],["milesPerYear","{U} / year (est)","num"],["oilTracked","Track oil changes","bool"],["lastOil","Last oil change","date"],["lastOilMiles","{U} at last oil","num"],["oilIntervalMonths","Oil interval (months)","num"],["oilIntervalMiles","Oil interval ({u})","num"],["nextOil","Next oil change","nextoil"],["battery","12V battery replaced","date"],["tireSize","Tire size","mono"],["tiresReplacedDate","Tires replaced","date"],["tiresReplacedMiles","Tires replaced at ({u})","num"],["tiresRotatedMiles","Tires rotated at ({u})","num"],["notes","Notes","text"]]
 };
 function fieldView(v,[k,,kind]){
   const val=v[k];
@@ -681,6 +681,7 @@ function fieldView(v,[k,,kind]){
   if(kind==="money") return typeof val==="number"?"$"+val.toLocaleString(undefined,{maximumFractionDigits:2}):(esc(val)||'<span class="hint">—</span>');
   if(kind==="year") return esc(val)||'<span class="hint">—</span>';
   if(kind==="num") return esc(fmtNum(val))||'<span class="hint">—</span>';
+  if(kind==="entity") return val?`<span class="mono">${esc(val)}</span>${v.mileageSyncedAt?` <span class="hint">· synced ${esc(fmt(String(v.mileageSyncedAt).slice(0,10)))}</span>`:""}`:'<span class="hint">—</span>';
   if(kind==="mono") return val?`<span class="mono">${esc(val)}</span>`:'<span class="hint">—</span>';
   return esc(val)||'<span class="hint">—</span>';
 }
@@ -693,6 +694,7 @@ function fieldEdit(v,[k,,kind]){
   if(kind==="date") return `<input data-f="${k}" data-kind="date" value="${esc(toInput(val))}" placeholder="MM/DD/YYYY or MM/YYYY">`;
   if(kind==="num"||kind==="year"||kind==="money") return `<input data-f="${k}" data-kind="num" inputmode="numeric" value="${esc(typeof val==="number"?val:val||"")}">`;
   if(kind==="driver"){ const opts=[...new Set(vehicles.map(x=>x.driver).filter(Boolean))]; return `<input data-f="${k}" list="drivers" value="${esc(val||"")}"><datalist id="drivers">${opts.map(o=>`<option value="${esc(o)}">`).join("")}</datalist>` }
+  if(kind==="entity") return `<input data-f="${k}" class="mono" value="${esc(val||"")}" placeholder="sensor.…_odometer"><div class="hint">Home Assistant sensor; read once a day, never lowers the value</div>`;
   if(kind==="text") return `<textarea data-f="${k}" rows="3" style="width:100%;padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:var(--panel2)">${esc(val||"")}</textarea>`;
   return `<input data-f="${k}" value="${esc(val||"")}">`;
 }
