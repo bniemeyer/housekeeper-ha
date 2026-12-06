@@ -27,7 +27,7 @@ try:
 except ImportError:  # pragma: no cover
     ZoneInfo = None
 
-VERSION = "1.5.9"
+VERSION = "1.6.0"
 DATA_DIR = os.environ.get("FT_DATA", "/data")
 
 
@@ -515,6 +515,46 @@ def publish_sensors():
         HA_STATUS.update(connected=False, error=str(e)[:200])
 
 
+# Distance units Home Assistant uses for odometer sensors, as factors to miles.
+TO_MILES = {"mi": 1.0, "km": 0.621371, "m": 0.000621371, "ft": 1 / 5280}
+
+
+def sync_mileage():
+    """Copy each vehicle's mileage from its linked HA sensor (mileageEntity). Never lowers it."""
+    results = []
+    for d in STORE.list("vehicles"):
+        ent = str(d["data"].get("mileageEntity") or "").strip()
+        if not ent or d["data"].get("status") == "gone":
+            continue
+        name = vname(d["data"]) or d["id"]
+        try:
+            if not re.fullmatch(r"[a-z_]+\.[a-z0-9_]+", ent):
+                raise ValueError("not an entity id")
+            st = ha_call("GET", "/states/" + ent)
+            val = float(st["state"])
+            unit = (st.get("attributes") or {}).get("unit_of_measurement")
+            if unit_of(d["data"]) == "mi" and unit in TO_MILES:
+                val *= TO_MILES[unit]
+            val = int(round(val))
+        except Exception as e:  # noqa: BLE001
+            results.append(f"{name}: {ent} unreadable ({str(e)[:80]})")
+            continue
+        with STORE.lock:  # read-modify-write against page edits
+            cur = STORE.get(f"vehicles/{d['id']}")
+            if not cur:
+                continue
+            v = dict(cur["data"])
+            old = num(v.get("mileage"))
+            v["mileageSyncedAt"] = now().isoformat(timespec="seconds")
+            if old is None or val > old:
+                v["mileage"] = val
+                results.append(f"{name}: {old} -> {val}")
+            else:
+                results.append(f"{name}: unchanged ({val})")
+            STORE.set(f"vehicles/{d['id']}", v)
+    return results
+
+
 def app_slug():
     # Supervisor sets HOSTNAME to "<repo-hash>-family-tracker"; the panel slug is the same with underscores.
     h = os.environ.get("HOSTNAME", "")
@@ -581,18 +621,25 @@ def run_reminder(force=False):
 def scheduler():
     publish_sensors()
     last_publish = time.time()
-    last_run_day = None
+    last_run_day = last_sync_day = None
     state = STORE.get("meta/scheduler")
     if state:
         last_run_day = state["data"].get("lastRunDay")
+        last_sync_day = state["data"].get("lastSyncDay")
     while True:
         try:
             n = now()
+            if SUPERVISOR_TOKEN and last_sync_day != n.date().isoformat():
+                res = sync_mileage()
+                if res:
+                    log("mileage sync:", "; ".join(res))
+                last_sync_day = n.date().isoformat()
+                STORE.set("meta/scheduler", {"lastRunDay": last_run_day, "lastSyncDay": last_sync_day}, notify=False)
             hh, mm = map(int, str(OPTIONS.get("reminder_time", "06:30")).split(":"))
             if n.hour * 60 + n.minute >= hh * 60 + mm and last_run_day != n.date().isoformat():
                 log("daily reminder check:", run_reminder())
                 last_run_day = n.date().isoformat()
-                STORE.set("meta/scheduler", {"lastRunDay": last_run_day}, notify=False)
+                STORE.set("meta/scheduler", {"lastRunDay": last_run_day, "lastSyncDay": last_sync_day}, notify=False)
             if time.time() - last_publish > 300:
                 publish_sensors()
                 last_publish = time.time()
@@ -790,6 +837,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, {"id": bid})
             if path == "/api/remind":
                 return self.send(200, run_reminder(force=True), "application/json")
+            if path == "/api/sync-mileage":
+                return self.send(200, {"results": sync_mileage()})
             if path == "/api/publish":
                 publish_sensors()
                 return self.send(200, HA_STATUS)

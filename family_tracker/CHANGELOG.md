@@ -1,3 +1,6 @@
+## 1.6.0
+- **Sync mileage from Home Assistant.** A vehicle's Maintenance panel has a new **Sync mileage from HA** field: enter an odometer sensor (for example `sensor.r1t_odometer`). Once a day (and when the app starts) HouseKeeper reads it and updates the vehicle's current mileage. It converts km to miles and never lowers the value. The field shows when it last synced.
+
 ## 1.5.9
 - Reminders, the due sensors and the calendar feed now label house items **House** instead of **Home**, matching the tab. Calendar event IDs are unchanged, so existing events update in place.
 
