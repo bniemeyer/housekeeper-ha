@@ -409,7 +409,7 @@ const CATS = ["Oil change","Tires replaced","Tire rotation","12V battery","Regis
 
 let db=null, mcp=null, assets=null, canWrite=true;
 let vehicles=[], meta=null, loaded=false, loadErr=null, staleNote=false;
-let route={view:"home"}, editing=false, serviceUnsub=null, serviceList=[], serviceLoaded=false, showAddService=false;
+let route={view:"home"}, editing=false, serviceUnsub=null, serviceList=[], serviceLoaded=false, showAddService=false, showAddAppt=false, svcPrefill=null;
 let syncState={status:"idle",at:null,msg:""}, syncTimer=null, syncRunning=false, syncPending=false;
 let parts=[], homeTasks=[], equipment=[], checklists=[];
 let projects=[], people=[], projFilter="";
@@ -595,6 +595,53 @@ function allDue(){
   out.sort((a,b)=>(a.s.key==="bad"?0:1)-(b.s.key==="bad"?0:1)||((a.s.days??-1e9)-(b.s.days??-1e9)));
   return out;
 }
+/* ---------- appointments (stored on the vehicle as appointments: [{id,date,time,what,where,notes}]) ---------- */
+const APPT_GRACE=14; // a past appointment stays on Overview this many days, waiting to be logged
+function fmtTime(t){ const m=/^(\d{1,2}):(\d{2})$/.exec(t||""); if(!m||+m[1]>23) return ""; const h=+m[1]; return `${h%12||12}:${m[2]} ${h>=12?"PM":"AM"}` }
+const apptKey=a=>a.date+(a.time||"");
+function apptsOf(v){ return (v.appointments||[]).filter(a=>isFull(a.date)).sort((a,b)=>apptKey(a).localeCompare(apptKey(b))) }
+function apptStatus(a){ const days=daysUntil(toDate(a.date)); return {days,key:days<0?"bad":days<=7?"soon":"ok",rel:days<0?`${-days}d ago`:rel(days)} }
+const apptWhen=a=>fmt(a.date)+(fmtTime(a.time)?" · "+fmtTime(a.time):"");
+function allAppts(){
+  const out=[];
+  for(const v of vehicles.filter(v=>v.status!=="gone")) for(const a of apptsOf(v)){ const s=apptStatus(a); if(s.days>=-APPT_GRACE) out.push({v,a,s}) }
+  return out.sort((x,y)=>apptKey(x.a).localeCompare(apptKey(y.a)));
+}
+function apptRowHTML({v,a,s}){ return `<div class="row" data-hash="v-${esc(v.id)}"><span class="badge ${s.key}">${s.days<0?"Log it":"📅 "+esc(s.rel)}</span><div class="what"><span class="cat">Garage</span> <b>${esc(vname(v))}</b> — ${esc(a.what||"Appointment")}${a.where?` · ${esc(a.where)}`:""}</div><span class="note">${esc(apptWhen(a))}</span></div>` }
+function apptHTML(a){
+  const s=apptStatus(a);
+  return `<div class="entry"><div><div class="d">${esc(fmt(a.date))}</div>${fmtTime(a.time)?`<div class="note">${esc(fmtTime(a.time))}</div>`:""}</div>
+    <div><div class="cat">${s.days<0?"Past · log it or remove":"Upcoming · "+esc(s.rel)}</div><div class="t">${esc(a.what||"Appointment")}</div>${a.notes?`<div class="x">${esc(a.notes)}</div>`:""}${a.where?`<div class="m">${esc(a.where)}</div>`:""}</div>
+    <div>${canWrite?`<button class="btn small" data-act="doneappt" data-id="${esc(a.id)}" title="Done: log it in the service log">✓ Log</button><button class="btn small ghost" data-act="delappt" data-id="${esc(a.id)}" title="Remove appointment">✕</button>`:""}</div></div>`;
+}
+function apptFormHTML(){
+  return `<form class="form" id="apptform">
+    <label>Date<input name="date" placeholder="MM/DD/YYYY" required></label>
+    <label>Time<input name="time" type="time"></label>
+    <label class="full">What<input name="what" placeholder="e.g. Rear halfshafts replaced" required></label>
+    <label>Where<input name="where" placeholder="Shop, dealer…"></label>
+    <label class="full">Notes<textarea name="notes" rows="2"></textarea></label>
+    <div class="full editbar"><button class="btn primary" type="submit">Save appointment</button><button class="btn" type="button" data-act="cancelappt">Cancel</button>
+    <span class="hint">Shows on Overview, in reminders and on the calendar feed.</span></div>
+  </form>`;
+}
+async function saveAppt(form){
+  const v=vehicles.find(x=>x.id===route.id); if(!v) return;
+  const f=new FormData(form);
+  const a={id:"a"+Date.now().toString(36),date:parseDateInput(f.get("date")),time:String(f.get("time")||""),what:String(f.get("what")||"").trim(),where:String(f.get("where")||"").trim(),notes:String(f.get("notes")||"").trim()};
+  if(!isFull(a.date)){toast("Enter a date like 12/28/2026");return}
+  const upd={...v}; delete upd.id; upd.appointments=[...(v.appointments||[]),a];
+  try{ await writeVehicle(v.id,upd); showAddAppt=false; toast("Appointment saved"); render() }catch(e){ toast("Couldn't save: "+(e.message||e.code)) }
+}
+function delAppt(id){
+  const v=vehicles.find(x=>x.id===route.id); if(!v) return;
+  confirmDelete("this appointment",()=>{ const upd={...v}; delete upd.id; upd.appointments=(v.appointments||[]).filter(a=>a.id!==id); return writeVehicle(v.id,upd) });
+}
+function doneAppt(id){
+  const v=vehicles.find(x=>x.id===route.id); const a=(v?.appointments||[]).find(x=>x.id===id); if(!a) return;
+  svcPrefill={apptId:a.id,date:a.date<=todayISO()?a.date:todayISO(),title:a.what||"",shop:a.where||"",details:a.notes||"",category:"Repair"};
+  showAddService=true; render(); document.getElementById("svcform")?.scrollIntoView({behavior:"smooth",block:"center"});
+}
 function topHTML(on){
   const due=allDue();
   const cnt=sec=>{const l=due.filter(i=>i.sec===sec); if(!l.length) return ""; return `<span class="cnt ${l.some(i=>i.s.key==="bad")?"":"soon"}">${l.length}</span>`};
@@ -606,6 +653,7 @@ function topHTML(on){
 function dueRowHTML(i){ return `<div class="row" data-hash="${esc(i.go)}"><span class="badge ${i.s.key}">${i.s.key==="bad"?"Overdue":"Soon"}</span><div class="what"><span class="cat">${esc(i.sec)}</span> <b>${esc(i.title)}</b> — ${esc(i.what)}</div><span class="note">${esc(i.s.rel||"")}</span>${i.listId&&canWrite?`<button class="btn small ghost" data-act="snoozelist" data-id="${esc(i.listId)}" title="Snooze this checklist">💤</button>`:""}</div>` }
 function renderOverview(){
   const due=allDue(); const nBad=due.filter(i=>i.s.key==="bad").length, nSoon=due.length-nBad;
+  const appts=allAppts();
   const lowParts=parts.filter(partLow);
   const active=vehicles.filter(v=>v.status!=="gone");
   const tasks=homeTasks.filter(t=>t.status!=="archived");
@@ -619,6 +667,7 @@ function renderOverview(){
     <div class="stat ${lowParts.length?"soon":"ok"}"><div class="n">${lowParts.length}</div><div class="l">Parts low</div></div>
     <div class="stat ok"><div class="n">${openLists.length}</div><div class="l">Seasonal lists open</div></div>
   </div>
+  ${appts.length?`<div class="sechead"><h2>Appointments · ${appts.length}</h2></div><div class="upcoming">${appts.map(apptRowHTML).join("")}</div>`:""}
   <div class="upcoming">${due.length?due.map(dueRowHTML).join(""):`<div class="empty">Nothing overdue or coming up. Nice.</div>`}
     ${lowParts.length?lowParts.map(p=>`<div class="row" data-hash="${isApplPart(p)?"aparts":"parts"}"><span class="badge soon">Low</span><div class="what"><span class="cat">Parts</span> <b>${esc(p.name)}</b> — ${p.qty} on hand (min ${p.minQty})</div><span class="note">${esc(fitsText(p))}</span></div>`).join(""):""}</div>
   <div class="tiles">
@@ -731,6 +780,11 @@ function renderDetail(v){
   <div class="panels">${panelHTML(v,"Maintenance",FIELDS.maint)}</div>
   ${vehiclePartsHTML(v)}
   <div class="panel" style="margin-bottom:18px">
+    <div class="sechead"><h2 style="margin:0">Appointments</h2>${canWrite&&!showAddAppt?`<button class="btn small" data-act="newappt">+ Add appointment</button>`:""}</div>
+    ${showAddAppt?apptFormHTML():""}
+    <div class="log">${apptsOf(v).length?apptsOf(v).map(apptHTML).join(""):`<div class="note">Nothing scheduled.</div>`}</div>
+  </div>
+  <div class="panel" style="margin-bottom:18px">
     <div class="sechead"><h2 style="margin:0">Service log</h2>${canWrite&&!showAddService?`<button class="btn small" data-act="newservice">+ Log service</button>`:""}</div>
     ${showAddService?serviceFormHTML(v):""}
     <div class="log">${!serviceLoaded?`<div class="note">Loading…</div>`:serviceList.length?serviceList.map(e=>entryHTML(e,v)).join(""):`<div class="note">No service entries yet.</div>`}</div>
@@ -745,14 +799,15 @@ function entryHTML(e,v){
     <div>${canWrite?`<button class="btn small ghost" data-act="delservice" data-id="${esc(e.id)}" title="Delete entry">✕</button>`:""}</div></div>`;
 }
 function serviceFormHTML(v){
+  const p=svcPrefill||{};
   return `<form class="form" id="svcform">
-    <label>Date<input name="date" value="${toInput(todayISO())}" required></label>
-    <label>Category<select name="category">${CATS.map(c=>`<option>${c}</option>`).join("")}</select></label>
+    <label>Date<input name="date" value="${toInput(p.date||todayISO())}" required></label>
+    <label>Category<select name="category">${CATS.map(c=>`<option ${c===p.category?"selected":""}>${c}</option>`).join("")}</select></label>
     <label>${unitNoun(v)==="Hours"?"Hours":"Mileage"}<input name="mileage" inputmode="numeric" value="${typeof v.mileage==="number"?v.mileage:""}"></label>
     <label>Cost ($)<input name="cost" inputmode="decimal"></label>
-    <label class="full">What was done<input name="title" placeholder="e.g. Synthetic oil + filter" required></label>
-    <label class="full">Details<textarea name="details" rows="2"></textarea></label>
-    <label>Shop / who<input name="shop" placeholder="Self, dealer…"></label>
+    <label class="full">What was done<input name="title" placeholder="e.g. Synthetic oil + filter" value="${esc(p.title||"")}" required></label>
+    <label class="full">Details<textarea name="details" rows="2">${esc(p.details||"")}</textarea></label>
+    <label>Shop / who<input name="shop" placeholder="Self, dealer…" value="${esc(p.shop||"")}"></label>
     <label id="newregwrap" style="display:none">New registration due<input name="newReg" placeholder="MM/YYYY"></label>
     <div class="full editbar"><button class="btn primary" type="submit">Save entry</button><button class="btn" type="button" data-act="cancelservice">Cancel</button>
     <span class="hint" id="svchint">Oil change entries update Last / Next oil automatically.</span></div>
@@ -800,9 +855,10 @@ async function saveService(form){
     if(entry.category==="Tires replaced"&&newer(v.tiresReplacedDate)){upd.tiresReplacedDate=entry.date;if(mi)upd.tiresReplacedMiles=mi;changed=true}
     if(entry.category==="Tire rotation"&&mi){upd.tiresRotatedMiles=mi;changed=true}
     if(entry.category==="12V battery"&&newer(v.battery)){upd.battery=entry.date;changed=true}
+    if(svcPrefill&&svcPrefill.apptId){upd.appointments=(v.appointments||[]).filter(a=>a.id!==svcPrefill.apptId);changed=true}
     if(entry.category==="Registration renewal"){const nr=parseDateInput(f.get("newReg"));if(isDate(nr)){upd.regDue=nr;changed=true}}
     if(changed) await writeVehicle(v.id,upd);
-    showAddService=false; toast(changed?"Logged and vehicle updated":"Logged"); render();
+    showAddService=false; svcPrefill=null; toast(changed?"Logged and vehicle updated":"Logged"); render();
   }catch(e){ toast("Couldn't save entry: "+(e.message||e.code)); form.querySelector("button[type=submit]").disabled=false }
 }
 async function resizeImage(file){
@@ -1324,8 +1380,12 @@ document.addEventListener("click",e=>{
     else if(act==="edit"){ editing=true; render() }
     else if(act==="cancel"){ editing=false; render() }
     else if(act==="save"){ saveEdits() }
-    else if(act==="newservice"){ showAddService=true; render(); document.getElementById("svcform")?.scrollIntoView({behavior:"smooth",block:"center"}) }
-    else if(act==="cancelservice"){ showAddService=false; render() }
+    else if(act==="newappt"){ showAddAppt=true; render(); document.getElementById("apptform")?.scrollIntoView({behavior:"smooth",block:"center"}) }
+    else if(act==="cancelappt"){ showAddAppt=false; render() }
+    else if(act==="delappt"){ delAppt(a.dataset.id) }
+    else if(act==="doneappt"){ doneAppt(a.dataset.id) }
+    else if(act==="newservice"){ svcPrefill=null; showAddService=true; render(); document.getElementById("svcform")?.scrollIntoView({behavior:"smooth",block:"center"}) }
+    else if(act==="cancelservice"){ showAddService=false; svcPrefill=null; render() }
     else if(act==="delservice"){ delService(a.dataset.id) }
     else if(act==="sync"){ runSync() }
     else if(act==="add"){ addVehicleDialog() }
@@ -1362,6 +1422,7 @@ document.addEventListener("dragleave",e=>{ const ph=e.target.closest&&e.target.c
 document.addEventListener("drop",e=>{ const ph=e.target.closest&&e.target.closest("#heroph"); if(!ph||!assets||!canWrite) return; e.preventDefault(); ph.classList.remove("drop"); const f=imageFromList(e.dataTransfer&&e.dataTransfer.files); if(f) uploadPhoto(f); else toast("Drop an image file") });
 document.addEventListener("submit",e=>{
   if(e.target.id==="svcform"){ e.preventDefault(); saveService(e.target) }
+  if(e.target.id==="apptform"){ e.preventDefault(); saveAppt(e.target) }
   if(e.target.id==="logform"){ e.preventDefault(); saveLog(e.target) }
   if(e.target.id==="additem"){ e.preventDefault(); const c=checklists.find(x=>x.id===route.id); const text=String(new FormData(e.target).get("text")||"").trim(); if(c&&text) writeList(c,{items:[...(c.items||[]),{id:"i"+Date.now().toString(36),text,doneAt:""}]}).then(()=>document.querySelector('#additem input')?.focus()).catch(err=>toast("Failed: "+(err.message||err.code))) }
 });
@@ -1369,7 +1430,7 @@ function applyRoute(){
   const h=location.hash.replace(/^#/,"");
   const prev=route.id;
   route=h.startsWith("v-")?{view:"vehicle",id:h.slice(2)}:h.startsWith("h-")?{view:"task",id:h.slice(2)}:h.startsWith("s-")?{view:"list",id:h.slice(2)}:h.startsWith("p-")?{view:"project",id:h.slice(2)}:["garage","parts","appliances","aparts","home","seasonal","projects","shopping","settings"].includes(h)?{view:h}:{view:"overview"};
-  if(route.id!==prev){ editing=false; showAddService=false; showAddLog=false; subscribeService(); subscribeLog() }
+  if(route.id!==prev){ editing=false; showAddService=false; showAddAppt=false; svcPrefill=null; showAddLog=false; subscribeService(); subscribeLog() }
   document.querySelector(".modal")?.remove();
   render(); window.scrollTo(0,0);
 }

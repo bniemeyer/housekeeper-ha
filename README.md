@@ -114,6 +114,7 @@ Go to **⚙ Settings → Import backup…** and choose a `family-tracker-backup-
 
 How some of it works:
 
+- **Appointments.** A vehicle's *Appointments* section holds upcoming service visits. They show on Overview, in reminders and on the calendar feed. **✓ Log** turns one into a service entry.
 - **Mileage can sync from Home Assistant.** Put an odometer sensor in a vehicle's *Sync mileage from HA* field. HouseKeeper reads it once a day and raises the current mileage. It never lowers it, and it converts km to miles.
 - **Logging a service updates the vehicle.** For example, an *Oil change* entry sets *Last oil change* and the mileage at that change, and the next due date is worked out from your interval.
 - **Hours or miles.** UTVs, mowers and boats default to **hours**; everything else uses **miles**. You can change this per vehicle under *Track usage in*.
@@ -254,7 +255,7 @@ You can write or generate a backup file yourself to bulk-load data. Use `samples
 
 | Collection | Main fields |
 |---|---|
-| `vehicles` | `status` (`active`/`gone`), `order`, `year`, `make`, `model`, `trim`, `type` (`ICE`, `EV`, `UTV`, `Mower`, `Trailer`, `Watercraft`), `vin`, `plate`, `regDue`, `mileage`, `mileageEntity`, `mileageSyncedAt`, `usageUnit` (`mi`/`hrs`), `oilTracked`, `lastOil`, `lastOilMiles`, `oilIntervalMonths`, `oilIntervalMiles`, `battery`, `tireSize`, `tiresReplacedDate`, `tiresReplacedMiles`, `tiresRotatedMiles`, `purchaseDate`, `purchasePrice`, `driver`, `insuranceCarrier`, `insurancePolicy`, `insuranceExpires`, `photoId`, `notes` |
+| `vehicles` | `status` (`active`/`gone`), `order`, `year`, `make`, `model`, `trim`, `type` (`ICE`, `EV`, `UTV`, `Mower`, `Trailer`, `Watercraft`), `vin`, `plate`, `regDue`, `mileage`, `mileageEntity`, `mileageSyncedAt`, `appointments` (`[{id, date, time, what, where, notes}]`), `usageUnit` (`mi`/`hrs`), `oilTracked`, `lastOil`, `lastOilMiles`, `oilIntervalMonths`, `oilIntervalMiles`, `battery`, `tireSize`, `tiresReplacedDate`, `tiresReplacedMiles`, `tiresRotatedMiles`, `purchaseDate`, `purchasePrice`, `driver`, `insuranceCarrier`, `insurancePolicy`, `insuranceExpires`, `photoId`, `notes` |
 | `vehicles/<id>/service` | `date`, `mileage`, `category` (`Oil change`, `Maintenance`, `Repair`, `Tires replaced`, `12V battery`, `Inspection`, `Recall / FSA`, `Damage`), `title`, `shop`, `details`, `payType` |
 | `parts` | `kind` (`Part`, `Fluid`, `Tool`), `category`, `name`, `brand`, `partNumber`, `altNumbers`, `fits` (list of vehicle IDs), `qty`, `minQty`, `unit`, `location`, `vendor`, `price`, `url`, `notes` |
 | `equipment` | `name`, `area`, `brand`, `model`, `serial`, `specs`, `installDate`, `warrantyEnds`, `filterSize`, `location`, `installer`, `notes` |

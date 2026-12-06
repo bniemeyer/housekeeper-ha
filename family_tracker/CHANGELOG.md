@@ -1,3 +1,9 @@
+## 1.7.0
+- **Vehicle appointments.** Each vehicle page has an **Appointments** section: add a date, an optional time, what it's for, where, and notes.
+- Upcoming appointments are listed in a new **Appointments** block on Overview. A past appointment stays there for 14 days marked **Log it**.
+- **✓ Log** on an appointment opens the service form filled in from it, and removes the appointment once the entry is saved.
+- Appointments in the due window show up in the due sensors and reminders. They appear on the calendar feed as timed, one-hour events with the location, or as all-day events when no time is set.
+
 ## 1.6.0
 - **Sync mileage from Home Assistant.** A vehicle's Maintenance panel has a new **Sync mileage from HA** field: enter an odometer sensor (for example `sensor.r1t_odometer`). Once a day (and when the app starts) HouseKeeper reads it and updates the vehicle's current mileage. It converts km to miles and never lowers the value. The field shows when it last synced.
 
