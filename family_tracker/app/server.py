@@ -27,7 +27,7 @@ try:
 except ImportError:  # pragma: no cover
     ZoneInfo = None
 
-VERSION = "1.6.0"
+VERSION = "1.7.0"
 DATA_DIR = os.environ.get("FT_DATA", "/data")
 
 
@@ -289,6 +289,14 @@ def fmt(d):
     return f"{MON[d.month - 1]} {d.day}, {d.year}"
 
 
+def time12(s):
+    m = re.fullmatch(r"(\d{1,2}):(\d{2})", str(s or ""))
+    if not m or int(m.group(1)) > 23:
+        return ""
+    h = int(m.group(1))
+    return f"{h % 12 or 12}:{m.group(2)} {'PM' if h >= 12 else 'AM'}"
+
+
 def num(v):
     return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
@@ -329,6 +337,11 @@ def collect_items(t=None, window=None):
         if v.get("status") == "gone":
             continue
         name = vname(v)
+        for a in v.get("appointments") or []:
+            if isinstance(a, dict) and isinstance(a.get("date"), str) and FULL.match(a["date"]):
+                add(section="Garage", key=f"{vid}|appt|{a.get('id')}|{a['date']}|{a.get('time') or ''}",
+                    title=f"{name} — {a.get('what') or 'Appointment'}", date=start_date(a["date"]), link=f"v-{vid}",
+                    kind="appt", time=str(a.get("time") or ""), where=str(a.get("where") or ""))
         r = v.get("regDue")
         if is_date(r):
             add(section="Garage", key=f"{vid}|reg|{r}", title=f"{name} — Registration", date=due_date(r), link=f"v-{vid}", kind="reg")
@@ -421,6 +434,9 @@ def collect_items(t=None, window=None):
         elif k == "oil":
             if not ((it["date"] and it["date"] <= horizon) or it.get("usage_due")):
                 continue
+        elif k == "appt":  # upcoming only; a past one waits on the vehicle page to be logged
+            if not (t <= it["date"] <= horizon):
+                continue
         elif k == "warranty":
             if not it["date"] <= horizon:
                 continue
@@ -438,6 +454,12 @@ def line_for(it):
         return f"{it['title']} — {it['detail']}"
     if it["kind"] == "warranty":
         return f"{it['title']} {fmt(it['date'])}"
+    if it["kind"] == "appt":
+        n = it["days"]
+        rel = "today" if n == 0 else (f"in {n} days" if n > 0 else f"{-n} days ago")
+        at = f" {time12(it['time'])}" if time12(it.get("time")) else ""
+        where = f" at {it['where']}" if it.get("where") else ""
+        return f"{it['title']} — {fmt(it['date'])}{at}{where} ({rel})"
     when = ""
     if it.get("date"):
         n = it["days"]
@@ -687,8 +709,13 @@ def build_ics():
             d = i["date"]
         uid = hashlib.sha1(i["key"].encode()).hexdigest()[:20] + "@family-tracker"
         summary = i["title"] + (f" ({i['progress']})" if i["kind"] == "season" else "")
-        out += ["BEGIN:VEVENT", f"UID:{uid}", f"DTSTAMP:{stamp}", f"DTSTART;VALUE=DATE:{d.strftime('%Y%m%d')}",
-                f"DTEND;VALUE=DATE:{(d + dt.timedelta(days=1)).strftime('%Y%m%d')}", f"SUMMARY:{ics_escape(summary)}",
+        when = [f"DTSTART;VALUE=DATE:{d.strftime('%Y%m%d')}", f"DTEND;VALUE=DATE:{(d + dt.timedelta(days=1)).strftime('%Y%m%d')}"]
+        if i["kind"] == "appt" and time12(i.get("time")):  # timed event, 1 hour, in UTC
+            hh, mm = map(int, i["time"].split(":"))
+            start = dt.datetime(d.year, d.month, d.day, hh, mm, tzinfo=tz()).astimezone(dt.timezone.utc)
+            when = [f"DTSTART:{start.strftime('%Y%m%dT%H%M%SZ')}", f"DTEND:{(start + dt.timedelta(hours=1)).strftime('%Y%m%dT%H%M%SZ')}"]
+        out += ["BEGIN:VEVENT", f"UID:{uid}", f"DTSTAMP:{stamp}", *when, f"SUMMARY:{ics_escape(summary)}",
+                *([f"LOCATION:{ics_escape(i['where'])}"] if i.get("where") else []),
                 f"CATEGORIES:{ics_escape(i['section'])}", "END:VEVENT"]
     out.append("END:VCALENDAR")
     return "\r\n".join(out) + "\r\n"
