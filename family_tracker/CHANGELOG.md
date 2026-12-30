@@ -1,3 +1,6 @@
+## 1.9.1
+- **House** opens on **Systems**, now the first sub-tab, the same way Garage opens on its vehicles.
+
 ## 1.9.0
 - House → Systems: each item can have a **photo**, shown as a thumbnail on its card and larger when you open it.
 

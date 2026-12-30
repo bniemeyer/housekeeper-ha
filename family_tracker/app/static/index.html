@@ -648,7 +648,7 @@ function topHTML(on){
   const cnt=sec=>{const l=due.filter(i=>i.sec===sec); if(!l.length) return ""; return `<span class="cnt ${l.some(i=>i.s.key==="bad")?"":"soon"}">${l.length}</span>`};
   const tab=(h,label,key,extra="")=>`<a href="#${h}" class="${on===key?"on":""}">${label}${extra}</a>`;
   return `<div class="top"><div class="brand"><h1>House<span>Keeper</span><small class="ver">${haStat&&haStat.version?"v"+esc(haStat.version):""}</small></h1><div class="tagline">Maintenance for home, garage &amp; gear</div>
-    <nav class="nav">${tab("","Overview","overview")}${tab("garage","Garage","garage",cnt("Garage"))}${tab("home","House","home",cnt("House"))}${tab("seasonal","Seasonal","seasonal",cnt("Seasonal"))}${tab("projects","Projects","projects",cnt("Projects"))}</nav></div>${syncHTML()}</div>
+    <nav class="nav">${tab("","Overview","overview")}${tab("garage","Garage","garage",cnt("Garage"))}${tab("appliances","House","home",cnt("House"))}${tab("seasonal","Seasonal","seasonal",cnt("Seasonal"))}${tab("projects","Projects","projects",cnt("Projects"))}</nav></div>${syncHTML()}</div>
   ${staleNote?`<div class="banner">Can't reach the tracker database right now. What you see may be out of date.</div>`:""}`;
 }
 function dueRowHTML(i){ return `<div class="row" data-hash="${esc(i.go)}"><span class="badge ${i.s.key}">${i.s.key==="bad"?"Overdue":"Soon"}</span><div class="what"><span class="cat">${esc(i.sec)}</span> <b>${esc(i.title)}</b> — ${esc(i.what)}</div><span class="note">${esc(i.s.rel||"")}</span>${i.listId&&canWrite?`<button class="btn small ghost" data-act="snoozelist" data-id="${esc(i.listId)}" title="Snooze this checklist">💤</button>`:""}</div>` }
@@ -674,7 +674,7 @@ function renderOverview(){
   <div class="tiles">
     <a class="tile" href="#garage"><h3>Garage</h3><div class="big">${active.length}</div><div class="note">active vehicles${secDue("Garage")?` · ${secDue("Garage")} due`:""}</div></a>
     <a class="tile" href="#parts"><h3>Parts &amp; tools</h3><div class="big">${garageParts().length}</div><div class="note">items on the shelf${garageParts().filter(partLow).length?` · ${garageParts().filter(partLow).length} low`:""}</div></a>
-    <a class="tile" href="#home"><h3>House</h3><div class="big">${tasks.length}</div><div class="note">recurring tasks · ${equipment.length} systems${applParts().filter(partLow).length?` · ${applParts().filter(partLow).length} parts low`:""}${secDue("House")?` · ${secDue("House")} due`:""}</div></a>
+    <a class="tile" href="#appliances"><h3>House</h3><div class="big">${tasks.length}</div><div class="note">recurring tasks · ${equipment.length} systems${applParts().filter(partLow).length?` · ${applParts().filter(partLow).length} parts low`:""}${secDue("House")?` · ${secDue("House")} due`:""}</div></a>
     <a class="tile" href="#projects"><h3>Projects</h3><div class="big">${activeProjects().length}</div><div class="note">open${activeProjects().reduce((a,p)=>a+projStats(p).need,0)?` · ${activeProjects().reduce((a,p)=>a+projStats(p).need,0)} to buy`:""}${secDue("Projects")?` · ${secDue("Projects")} due`:""}</div></a>
     <a class="tile" href="#seasonal"><h3>Seasonal</h3><div class="big">${checklists.length}</div><div class="note">checklists${openLists.length?` · ${openLists.length} in season now`:""}</div></a>
   </div>`;
@@ -977,7 +977,7 @@ function renderParts(){
 function refreshPartsTable(){ const el=$("#ptable"); if(el) el.innerHTML=partsTableHTML(sortParts((route.view==="aparts"?applParts():garageParts()).filter(partMatches))); else render() }
 
 /* ---------- appliances ---------- */
-function homeSubnav(on){ const low=applParts().filter(partLow).length; return `<div class="subnav"><a class="btn small ${on==="home"?"primary":""}" href="#home" style="text-decoration:none">Tasks</a><a class="btn small ${on==="appliances"?"primary":""}" href="#appliances" style="text-decoration:none">Systems</a><a class="btn small ${on==="aparts"?"primary":""}" href="#aparts" style="text-decoration:none">Parts &amp; supplies${low?` · ${low} low`:""}</a></div>` }
+function homeSubnav(on){ const low=applParts().filter(partLow).length; return `<div class="subnav"><a class="btn small ${on==="appliances"?"primary":""}" href="#appliances" style="text-decoration:none">Systems</a><a class="btn small ${on==="home"?"primary":""}" href="#home" style="text-decoration:none">Tasks</a><a class="btn small ${on==="aparts"?"primary":""}" href="#aparts" style="text-decoration:none">Parts &amp; supplies${low?` · ${low} low`:""}</a></div>` }
 function renderAppliances(){
   const list=equipment, order=[...APPL_AREAS,...HOME_AREAS.filter(a=>!APPL_AREAS.includes(a))];
   const groups=[...order.map(a=>[a,list.filter(e=>e.area===a)]),["Other",list.filter(e=>!order.includes(e.area))]].reduce((m,[a,l])=>{const g=m.find(x=>x[0]===a); g?g[1].push(...l):m.push([a,l]); return m},[]).filter(g=>g[1].length);
