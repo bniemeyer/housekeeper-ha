@@ -1,3 +1,6 @@
+## 1.8.0
+- House → Systems: **Appliances** is split into **Major appliances** and **Small appliances**, listed around **Heating & cooling** at the top of the page. Items still marked **Appliances** keep working; edit them to move them.
+
 ## 1.7.0
 - **Vehicle appointments.** Each vehicle page has an **Appointments** section: add a date, an optional time, what it's for, where, and notes.
 - Upcoming appointments are listed in a new **Appointments** block on Overview. A past appointment stays there for 14 days marked **Log it**.

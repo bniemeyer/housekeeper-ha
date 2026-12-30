@@ -418,11 +418,12 @@ let pf={q:"",veh:"",kind:"",low:false};
 const HOME_SOON=30, SEASON_GRACE=60;
 const PART_KINDS=["Part","Fluid","Tool"];
 const PART_CATS=["Oil filter","Engine oil","Air filter","Cabin filter","Fuel filter","Spark plugs","Belt","Blades","Battery","Brake parts","Bulbs","Wipers","Gear lube","Coolant","Grease","Tire / wheel","Hardware","Tool","Other"];
-const APPL_AREAS=["Appliances","HVAC"];
+const APPL_AREAS=["Major appliances","HVAC","Small appliances","Appliances"];
+const areaLabel=a=>a==="HVAC"?"Heating & cooling":a;
 const APPL_KINDS=["Part","Consumable","Tool"];
 const APPL_PART_CATS=["Water filter","Air filter","Dishwasher filter","Cleaner / tablets","Detergent & rinse aid","Hoses & gaskets","Lint & vent","Coil cleaner","Bulbs","Other"];
 let af={q:"",veh:"",kind:"",low:false};
-const HOME_AREAS=["HVAC","Plumbing","Electrical","Safety","Appliances","Exterior","Yard","Other"];
+const HOME_AREAS=["HVAC","Plumbing","Electrical","Safety","Major appliances","Small appliances","Exterior","Yard","Other"];
 const SEASONS=["Fall","Winter","Spring","Summer"];
 const MONTHS=["January","February","March","April","May","June","July","August","September","October","November","December"];
 
@@ -981,8 +982,8 @@ function renderAppliances(){
   const list=equipment, order=[...APPL_AREAS,...HOME_AREAS.filter(a=>!APPL_AREAS.includes(a))];
   const groups=[...order.map(a=>[a,list.filter(e=>e.area===a)]),["Other",list.filter(e=>!order.includes(e.area))]].reduce((m,[a,l])=>{const g=m.find(x=>x[0]===a); g?g[1].push(...l):m.push([a,l]); return m},[]).filter(g=>g[1].length);
   $("#app").innerHTML=`${topHTML("home")}${homeSubnav("appliances")}
-  <div class="sechead"><h2>Systems · ${list.length}</h2>${canWrite?`<button class="btn small" data-act="addequip" data-area="Appliances">+ Add system</button>`:""}</div>
-  ${groups.map(([a,l])=>`<div class="seclabel">${a==="HVAC"?"Heating &amp; cooling":esc(a)}</div><div class="panels">${l.map(e=>equipCardHTML(e,isApplEquip(e))).join("")}</div>`).join("")||`<div class="note">Add your fridge, dishwasher, washer, dryer, HVAC, water heater and other house systems here to keep model, serial, install date, warranty and parts in one place.</div>`}
+  <div class="sechead"><h2>Systems · ${list.length}</h2>${canWrite?`<button class="btn small" data-act="addequip" data-area="Major appliances">+ Add system</button>`:""}</div>
+  ${groups.map(([a,l])=>`<div class="seclabel">${esc(areaLabel(a))}</div><div class="panels">${l.map(e=>equipCardHTML(e,isApplEquip(e))).join("")}</div>`).join("")||`<div class="note">Add your fridge, dishwasher, washer, dryer, HVAC, water heater and other house systems here to keep model, serial, install date, warranty and parts in one place.</div>`}
   <p class="hint">Tap a card to edit its model, serial, install date and warranty. Parts links open the item to order.</p>`;
 }
 function renderApplParts(){
@@ -1123,7 +1124,7 @@ function taskDialog(t){
   const isNew=!t; t=t||{area:"HVAC",intervalMonths:12};
   modal(`<h2>${isNew?"Add home task":"Edit task"}</h2><form class="form" style="background:none;padding:0">
     <label class="full">Task<input name="name" value="${esc(t.name||"")}" placeholder="e.g. Replace HVAC filter" required></label>
-    <label>Area<select name="area">${[...new Set([...HOME_AREAS,t.area].filter(Boolean))].map(a=>`<option ${a===t.area?"selected":""}>${esc(a)}</option>`).join("")}</select></label>
+    <label>Area<select name="area">${[...new Set([...HOME_AREAS,t.area].filter(Boolean))].map(a=>`<option value="${esc(a)}" ${a===t.area?"selected":""}>${esc(areaLabel(a))}</option>`).join("")}</select></label>
     <label>Every (months)<input name="intervalMonths" inputmode="numeric" value="${t.intervalMonths||""}" placeholder="blank = one-time"></label>
     <label>Last done<input name="lastDone" value="${esc(toInput(t.lastDone))}" placeholder="MM/DD/YYYY or MM/YYYY"></label>
     <label>Next due (if no interval)<input name="nextDue" value="${esc(toInput(t.nextDue))}" placeholder="MM/YYYY"></label>
@@ -1144,7 +1145,7 @@ function equipDialog(e,area){
   const isNew=!e; e=e||{area:area||"HVAC"};
   modal(`<h2>${isNew?"Add equipment":"Edit "+esc(e.name)}</h2><form class="form" style="background:none;padding:0">
     <label class="full">Name<input name="name" value="${esc(e.name||"")}" placeholder="e.g. Water heater" required></label>
-    <label>Area<select name="area">${[...new Set([...HOME_AREAS,e.area].filter(Boolean))].map(a=>`<option ${a===e.area?"selected":""}>${esc(a)}</option>`).join("")}</select></label>
+    <label>Area<select name="area">${[...new Set([...HOME_AREAS,e.area].filter(Boolean))].map(a=>`<option value="${esc(a)}" ${a===e.area?"selected":""}>${esc(areaLabel(a))}</option>`).join("")}</select></label>
     <label>Brand<input name="brand" value="${esc(e.brand||"")}"></label>
     <label>Model #<input name="model" value="${esc(e.model||"")}"></label>
     <label>Serial #<input name="serial" value="${esc(e.serial||"")}"></label>
