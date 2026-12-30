@@ -1074,7 +1074,7 @@ function taskRowHTML(t){
 function equipCardHTML(e,withParts){
   const w=warrantyStatus(e); const age=isDate(e.installDate)?(-daysUntil(toDate(e.installDate))/365):null;
   const tasks=homeTasks.filter(t=>t.equipmentId===e.id&&t.status!=="archived");
-  return `<div class="panel" style="cursor:pointer" data-equip="${esc(e.id)}"><div class="cat">${esc(e.area||"Equipment")}</div><h3 style="font-size:20px;margin:2px 0 6px">${esc(e.name)}</h3>
+  return `<div class="panel" style="cursor:pointer" data-equip="${esc(e.id)}">${e.photoId?`<img src="_blob/${esc(e.photoId)}" alt="" loading="lazy" style="float:right;width:88px;height:88px;object-fit:contain;background:#fff;border-radius:10px;padding:4px;margin:0 0 8px 12px" onerror="this.remove()">`:""}<div class="cat">${esc(areaLabel(e.area)||"Equipment")}</div><h3 style="font-size:20px;margin:2px 0 6px">${esc(e.name)}</h3>
     <div class="kv">${[["Brand / model",[e.brand,e.model].filter(Boolean).join(" ")],["Serial",e.serial],["Specs",e.specs],["Installed",isDate(e.installDate)?`${fmt(e.installDate)}${age!==null?` (${age.toFixed(1)} yrs)`:""}`:e.installDate],["Filter",e.filterSize],["Location",e.location],["Installer",e.installer]].filter(r=>r[1]).map(([k,v])=>`<div class="k">${k}</div><div class="v">${esc(v)}</div>`).join("")}</div>
     <div class="badges" style="margin-top:10px">${w?`<span class="badge ${w.key}">${esc(w.short)}</span>`:""}${tasks.map(t=>{const s=taskStatus(t);return `<span class="badge ${s.key}">${esc(t.name)}: ${esc(s.short)}</span>`}).join("")}</div>
     ${withParts?(()=>{const mine=sortParts(parts.filter(p=>(p.fits||[]).includes(e.id)));return mine.length?`<div class="seclabel" style="margin:12px 0 6px">Parts &amp; supplies</div><div class="chips">${mine.map(p=>p.url?`<a class="chip" href="${esc(p.url)}" target="_blank" rel="noopener" title="Order ${esc(p.name)}">🛒 ${esc(p.name)}</a>`:`<span class="chip">${esc(p.name)}</span>`).join("")}</div>`:""})():""}</div>`;
@@ -1144,6 +1144,7 @@ function taskDialog(t){
 function equipDialog(e,area){
   const isNew=!e; e=e||{area:area||"HVAC"};
   modal(`<h2>${isNew?"Add equipment":"Edit "+esc(e.name)}</h2><form class="form" style="background:none;padding:0">
+    ${!isNew?`<div class="full" id="eqphoto">${equipPhotoHTML(e)}</div>`:""}
     <label class="full">Name<input name="name" value="${esc(e.name||"")}" placeholder="e.g. Water heater" required></label>
     <label>Area<select name="area">${[...new Set([...HOME_AREAS,e.area].filter(Boolean))].map(a=>`<option value="${esc(a)}" ${a===e.area?"selected":""}>${esc(areaLabel(a))}</option>`).join("")}</select></label>
     <label>Brand<input name="brand" value="${esc(e.brand||"")}"></label>
@@ -1163,6 +1164,20 @@ function equipDialog(e,area){
     delete data.id; const id=e.id||slug(data.name)+"-"+Math.random().toString(36).slice(2,6);
     try{ await db.doc(`equipment/${id}`).set(data); toast(isNew?"Added":"Saved") }catch(err){ toast("Couldn't save: "+(err.message||err.code)); return false }
   });
+  if(!isNew) wireEquipPhoto(e);
+}
+function equipPhotoHTML(e){
+  return `${e.photoId?`<img src="_blob/${esc(e.photoId)}" alt="${esc(e.name)}" style="display:block;width:100%;max-height:260px;object-fit:contain;background:#fff;border-radius:12px;padding:8px;margin-bottom:8px" onerror="this.remove()">`:""}${assets&&canWrite?`<label class="btn small">${e.photoId?"Replace photo":"Add photo"}<input type="file" accept="image/*" id="eqfile" hidden></label>${e.photoId?` <button class="btn small ghost" type="button" id="eqrm">Remove photo</button>`:""}`:""}`;
+}
+// e is updated in place so that a later Save keeps the new photo
+function wireEquipPhoto(e){
+  const box=document.getElementById("eqphoto"); if(!box) return;
+  const store=async id=>{ const upd={...e}; delete upd.id; if(id) upd.photoId=id; else delete upd.photoId; await db.doc(`equipment/${e.id}`).set(upd); if(id) e.photoId=id; else delete e.photoId; box.innerHTML=equipPhotoHTML(e); wireEquipPhoto(e) };
+  const file=box.querySelector("#eqfile");
+  if(file) file.onchange=async()=>{ if(!file.files[0]) return; toast("Uploading photo…");
+    try{ const blob=await resizeImage(file.files[0]); const type=["image/jpeg","image/png","image/webp","image/gif"].includes(blob.type)?blob.type:"image/jpeg"; const res=await assets.upload(blob,{type}); await store(res.id); toast("Photo saved") }catch(err){ toast("Upload failed: "+(err.message||err.code)) } };
+  const rm=box.querySelector("#eqrm");
+  if(rm) rm.onclick=async()=>{ try{ await store(null); toast("Photo removed") }catch(err){ toast("Couldn't remove: "+(err.message||err.code)) } };
 }
 
 /* ---------- seasonal checklists ---------- */

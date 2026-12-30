@@ -1,3 +1,6 @@
+## 1.9.0
+- House → Systems: each item can have a **photo**, shown as a thumbnail on its card and larger when you open it.
+
 ## 1.8.0
 - House → Systems: **Appliances** is split into **Major appliances** and **Small appliances**, listed around **Heating & cooling** at the top of the page. Items still marked **Appliances** keep working; edit them to move them.
 
