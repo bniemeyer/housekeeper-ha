@@ -1,0 +1,4 @@
+# Catch real mistakes (syntax, duplicate keys, indentation), not style.
+extends: relaxed
+rules:
+  line-length: disable
