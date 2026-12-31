@@ -1,0 +1,2 @@
+# Home Assistant add-ons run as root inside the container by design.
+DS-0002

@@ -386,8 +386,9 @@ def collect_items(t=None, window=None):
         ws, due = list_cycle(c, t)
         its = c.get("items") or []
         def this_season(v):  # a date from an earlier season doesn't count
+            # ws is used only within this pass of the loop, so late binding is safe
             x = start_date(v)
-            return x if x and x >= ws else None
+            return x if x and x >= ws else None  # noqa: B023
         open_its = [it for it in its if not this_season(it.get("doneAt"))]
         done = len(its) - len(open_its)
         complete = this_season(c.get("completedAt")) or (its and not open_its)
